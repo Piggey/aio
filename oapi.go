@@ -100,6 +100,8 @@ func swaggerPage(title string, schemaPath string) string {
 	<title>%s | Swagger UI</title>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<link rel="icon" type="image/png" sizes="32x32" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist/favicon-32x32.png" />
+	<link rel="icon" type="image/png" sizes="16x16" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist/favicon-16x16.png" />
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist/swagger-ui.css" />
 </head>
 <body>
@@ -117,6 +119,7 @@ func scalarPage(title string, schemaPath string) string {
 	<title>%s | Scalar</title>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<link rel="icon" type="image/svg+xml" href="https://scalar.com/favicon.svg" />
 </head>
 <body>
 	<div id="app"></div>
