@@ -687,32 +687,53 @@ func TestUndefinedSecuritySchemes(t *testing.T) {
 func TestUIPage(t *testing.T) {
 	tests := []struct {
 		name       string
+		ui         OpenAPIUI
 		title      string
 		schemaPath string
 		want       []string
 	}{
 		{
-			name:       "tytul i sciezka schemy trafiaja do strony",
+			name:       "scalar: tytul i sciezka schemy trafiaja do strony",
+			ui:         OpenAPIUIScalar,
 			title:      "test",
 			schemaPath: "/openapi/json",
-			want:       []string{"<title>test | Scalar</title>", `url: "/openapi/json"`},
+			want:       []string{"<title>test | Scalar</title>", `url: "/openapi/json"`, "@scalar/api-reference"},
 		},
 		{
-			name:       "tytul jest escapowany",
+			name:       "scalar: tytul jest escapowany",
+			ui:         OpenAPIUIScalar,
 			title:      "<script>",
 			schemaPath: "/openapi/json",
 			want:       []string{"<title>&lt;script&gt; | Scalar</title>"},
+		},
+		{
+			name:       "swagger: tytul i sciezka schemy trafiaja do strony",
+			ui:         OpenAPIUISwagger,
+			title:      "test",
+			schemaPath: "/openapi/json",
+			want:       []string{"<title>test | Swagger UI</title>", `url: "/openapi/json"`, "swagger-ui-bundle.js"},
+		},
+		{
+			name:       "swagger: tytul jest escapowany",
+			ui:         OpenAPIUISwagger,
+			title:      "<script>",
+			schemaPath: "/openapi/json",
+			want:       []string{"<title>&lt;script&gt; | Swagger UI</title>"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			page := uiPage(tt.title, tt.schemaPath)
+			page := uiPage(tt.ui, tt.title, tt.schemaPath)
 			for _, want := range tt.want {
 				assert.Contains(t, page, want)
 			}
 		})
 	}
+}
+
+func TestUIPageNieobslugiwaneUI(t *testing.T) {
+	assert.Panics(t, func() { uiPage("redoc", "test", "/openapi/json") })
 }
 
 // security schemes

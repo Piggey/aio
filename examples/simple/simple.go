@@ -30,6 +30,7 @@ func main() {
 		aio.WithOpenAPIOptions(
 			aio.WithAPIKeySecurity("apiKey", "api_key", aio.ParameterLocationQuery),
 			aio.WithEnumType(MyCustomEnumValues),
+			aio.WithOpenAPI(true),
 		),
 		aio.WithValidator(validator.New()),
 		aio.WithDebug(true),

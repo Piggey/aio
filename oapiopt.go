@@ -21,6 +21,13 @@ func WithUIPath(uiPath string) oapiOpt {
 	}
 }
 
+// WithUI selects the UI served under the UI path. OpenAPIUIScalar is the default.
+func WithUI(ui OpenAPIUI) oapiOpt {
+	return func(oapi *oapi) {
+		oapi.ui = ui
+	}
+}
+
 func WithOpenAPIPath(openAPIPath string) oapiOpt {
 	return func(oapi *oapi) {
 		oapi.schemaPath = openAPIPath

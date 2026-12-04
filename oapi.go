@@ -19,6 +19,7 @@ import (
 
 type oapi struct {
 	isEnabled  bool
+	ui         OpenAPIUI
 	uiPath     string
 	schemaPath string
 	openAPI    openapi.OpenAPI
@@ -28,6 +29,7 @@ type oapi struct {
 func defaultOAPI(name string, version string) oapi {
 	return oapi{
 		isEnabled:  true,
+		ui:         OpenAPIUIScalar,
 		uiPath:     "/openapi/ui",
 		schemaPath: "/openapi/json",
 		openAPI: openapi.OpenAPI{
@@ -70,9 +72,9 @@ func (o *oapi) schemaHandler() http.Handler {
 	})
 }
 
-// uiHandler serves the Scalar API reference UI pointing at schemaPath.
+// uiHandler serves the selected UI pointing at schemaPath.
 func (o *oapi) uiHandler() http.Handler {
-	page := uiPage(o.openAPI.Info.Title, o.schemaPath)
+	page := uiPage(o.ui, o.openAPI.Info.Title, o.schemaPath)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -80,7 +82,35 @@ func (o *oapi) uiHandler() http.Handler {
 	})
 }
 
-func uiPage(title string, schemaPath string) string {
+func uiPage(ui OpenAPIUI, title string, schemaPath string) string {
+	switch ui {
+	case OpenAPIUIScalar:
+		return scalarPage(title, schemaPath)
+	case OpenAPIUISwagger:
+		return swaggerPage(title, schemaPath)
+	default:
+		panic(fmt.Sprintf("aio: unsupported openapi ui: %q", ui))
+	}
+}
+
+func swaggerPage(title string, schemaPath string) string {
+	return fmt.Sprintf(`<!doctype html>
+<html>
+<head>
+	<title>%s | Swagger UI</title>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist/swagger-ui.css" />
+</head>
+<body>
+	<div id="app"></div>
+	<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist/swagger-ui-bundle.js"></script>
+	<script>SwaggerUIBundle({ url: %q, dom_id: '#app' })</script>
+</body>
+</html>`, html.EscapeString(title), schemaPath)
+}
+
+func scalarPage(title string, schemaPath string) string {
 	return fmt.Sprintf(`<!doctype html>
 <html>
 <head>
