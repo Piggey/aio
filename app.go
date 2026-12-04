@@ -182,20 +182,20 @@ func (app *App) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 
 func (app *App) Run(addr string) error {
 	start := time.Now()
-	mux := app.intoMux()
+	handler := app.intoHandler()
 	slog.Debug("generated HTTP ServeMux", slog.Duration("duration", time.Since(start)))
 
 	slog.Debug("started listening", slog.String("addr", addr))
-	return http.ListenAndServe(addr, mux)
+	return http.ListenAndServe(addr, handler)
 }
 
 func (app *App) RunTLS(addr string, certFile string, keyFile string) error {
 	start := time.Now()
-	mux := app.intoMux()
+	handler := app.intoHandler()
 	slog.Debug("generated HTTP ServeMux", slog.Duration("duration", time.Since(start)))
 
 	slog.Debug("started listening", slog.String("addr", addr))
-	return http.ListenAndServeTLS(addr, certFile, keyFile, mux)
+	return http.ListenAndServeTLS(addr, certFile, keyFile, handler)
 }
 
 func (app *App) addEndpoint(method string, path string, handlerFunc HandlerFunc, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) {
@@ -275,6 +275,49 @@ func (app *App) intoMux() *http.ServeMux {
 	}
 
 	return mux
+}
+
+func (app *App) intoHandler() http.Handler {
+	mux := app.intoMux()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		notFoundOrNotAllowedHandler, pattern := mux.Handler(r)
+		if pattern != "" {
+			mux.ServeHTTP(w, r)
+			return
+		}
+
+		rec := statusRecorder{header: http.Header{}}
+		notFoundOrNotAllowedHandler.ServeHTTP(&rec, r)
+
+		allow := rec.header.Get("Allow")
+		if allow != "" {
+			w.Header().Set("Allow", allow)
+		}
+
+		app.ErrorHandler(w, r, Error(rec.status, http.StatusText(rec.status), nil))
+	})
+}
+
+type statusRecorder struct {
+	header http.Header
+	status int
+}
+
+func (rec *statusRecorder) Header() http.Header { return rec.header }
+
+func (rec *statusRecorder) Write(b []byte) (int, error) {
+	if rec.status == 0 {
+		rec.status = http.StatusOK
+	}
+
+	return len(b), nil
+}
+
+func (rec *statusRecorder) WriteHeader(status int) {
+	if rec.status == 0 {
+		rec.status = status
+	}
 }
 
 func (app *App) intoHTTPHandler(handler HandlerFunc) http.Handler {
