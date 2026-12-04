@@ -8,9 +8,10 @@ import (
 
 type oapiOpt func(oapi *oapi)
 
-func WithoutOpenAPI() oapiOpt {
+// WithOpenAPI enables or disables serving the OpenAPI document and UI. It is enabled by default.
+func WithOpenAPI(enabled bool) oapiOpt {
 	return func(oapi *oapi) {
-		oapi.isEnabled = false
+		oapi.isEnabled = enabled
 	}
 }
 
