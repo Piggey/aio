@@ -84,7 +84,8 @@ func (g *Group) Register[In, Out any](method string, path string, handlerFunc fu
 		panic(err)
 	}
 
-	opts := slices.Concat(g.endpointOpts, endpointOpts)
+	groupTag := WithTags(g.path)
+	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
 	g.app.addEndpoint(method, fullpath, g.app.wrapHandlerFunc(handlerFunc), inType, outType, g.middlewares, opts...)
 }
@@ -129,7 +130,8 @@ func (g *Group) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 	emptyType := reflect.TypeFor[Empty]()
 
 	fullpath := pathpkg.Join(g.path, path)
-	opts := slices.Concat(g.endpointOpts, endpointOpts)
+	groupTag := WithTags(g.path)
+	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
 	g.app.addEndpoint(method, fullpath, handlerFunc, emptyType, emptyType, g.middlewares, opts...)
 }
