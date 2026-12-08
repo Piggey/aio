@@ -20,7 +20,7 @@ func (g *Group) Group(path string) *Group {
 	child := Group{
 		app:          g.app,
 		parent:       g,
-		path:         pathpkg.Join(g.path, path),
+		path:         g.getFullpath(path),
 		middlewares:  slices.Clone(g.middlewares),
 		endpointOpts: slices.Clone(g.endpointOpts),
 	}
@@ -77,7 +77,7 @@ func (g *Group) Query[In, Out any](path string, handlerFunc func(context.Context
 }
 
 func (g *Group) Register[In, Out any](method string, path string, handlerFunc func(context.Context, In) (Out, error), endpointOpts ...endpointOpt) {
-	fullpath := pathpkg.Join(g.path, path)
+	fullpath := g.getFullpath(path)
 
 	inType, outType, err := parseInOutTypes[In, Out](method, fullpath)
 	if err != nil {
@@ -129,9 +129,13 @@ func (g *Group) QueryStd(path string, handlerFunc HandlerFunc, endpointOpts ...e
 func (g *Group) RegisterStd(method string, path string, handlerFunc HandlerFunc, endpointOpts ...endpointOpt) {
 	emptyType := reflect.TypeFor[Empty]()
 
-	fullpath := pathpkg.Join(g.path, path)
+	fullpath := g.getFullpath(path)
 	groupTag := WithTags(g.path)
 	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
 	g.app.addEndpoint(method, fullpath, handlerFunc, emptyType, emptyType, g.middlewares, opts...)
+}
+
+func (g *Group) getFullpath(path string) string {
+	return pathpkg.Join(g.path, path)
 }

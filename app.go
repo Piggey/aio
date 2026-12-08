@@ -82,7 +82,7 @@ func (app *App) Group(path string) *Group {
 	g := Group{
 		app:          app,
 		parent:       nil,
-		path:         path,
+		path:         app.getFullpath(path),
 		middlewares:  slices.Clone(app.middlewares),
 		endpointOpts: slices.Clone(app.endpointOpts),
 	}
@@ -128,14 +128,16 @@ func (app *App) Query[In, Out any](path string, handlerFunc func(context.Context
 }
 
 func (app *App) Register[In, Out any](method string, path string, handlerFunc func(context.Context, In) (Out, error), endpointOpts ...endpointOpt) {
-	inType, outType, err := parseInOutTypes[In, Out](method, path)
+	fullpath := app.getFullpath(path)
+
+	inType, outType, err := parseInOutTypes[In, Out](method, fullpath)
 	if err != nil {
 		panic(err)
 	}
 
 	opts := slices.Concat(app.endpointOpts, endpointOpts)
 
-	app.addEndpoint(method, path, app.wrapHandlerFunc(handlerFunc), inType, outType, app.middlewares, opts...)
+	app.addEndpoint(method, fullpath, app.wrapHandlerFunc(handlerFunc), inType, outType, app.middlewares, opts...)
 }
 
 func (app *App) GetStd(path string, handlerFunc HandlerFunc, endpointOpts ...endpointOpt) {
@@ -177,34 +179,31 @@ func (app *App) QueryStd(path string, handlerFunc HandlerFunc, endpointOpts ...e
 func (app *App) RegisterStd(method string, path string, handlerFunc HandlerFunc, endpointOpts ...endpointOpt) {
 	emptyType := reflect.TypeFor[Empty]()
 
+	fullpath := app.getFullpath(path)
 	opts := slices.Concat(app.endpointOpts, endpointOpts)
 
-	app.addEndpoint(method, path, handlerFunc, emptyType, emptyType, app.middlewares, opts...)
+	app.addEndpoint(method, fullpath, handlerFunc, emptyType, emptyType, app.middlewares, opts...)
+}
+
+func (app *App) getFullpath(path string) string {
+	return pathpkg.Join(app.prefix, path)
 }
 
 func (app *App) Run(addr string) error {
-	start := time.Now()
 	handler := app.intoHandler()
-	slog.Debug("generated HTTP ServeMux", slog.Duration("duration", time.Since(start)))
 
 	slog.Debug("started listening", slog.String("addr", addr))
 	return http.ListenAndServe(addr, handler)
 }
 
 func (app *App) RunTLS(addr string, certFile string, keyFile string) error {
-	start := time.Now()
 	handler := app.intoHandler()
-	slog.Debug("generated HTTP ServeMux", slog.Duration("duration", time.Since(start)))
 
 	slog.Debug("started listening", slog.String("addr", addr))
 	return http.ListenAndServeTLS(addr, certFile, keyFile, handler)
 }
 
 func (app *App) addEndpoint(method string, path string, handlerFunc HandlerFunc, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) {
-	if app.prefix != "" {
-		path = pathpkg.Join(app.prefix, path)
-	}
-
 	ep := Endpoint{
 		method:      method,
 		path:        path,
@@ -278,13 +277,18 @@ func (app *App) intoMux() *http.ServeMux {
 	if app.oapi.isEnabled {
 		mux.Handle(fmt.Sprintf("%s %s", http.MethodGet, app.oapi.schemaPath), app.oapi.schemaHandler())
 		mux.Handle(fmt.Sprintf("%s %s", http.MethodGet, app.oapi.uiPath), app.oapi.uiHandler())
+
+		slog.Debug("registered openAPI schema endpoint", slog.String("method", http.MethodGet), slog.String("path", app.oapi.schemaPath))
+		slog.Debug("registered openAPI UI endpoint", slog.String("method", http.MethodGet), slog.String("path", app.oapi.uiPath))
 	}
 
 	return mux
 }
 
 func (app *App) intoHandler() http.Handler {
+	start := time.Now()
 	mux := app.intoMux()
+	slog.Debug("generated HTTP ServeMux", slog.Duration("duration", time.Since(start)))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		notFoundOrNotAllowedHandler, pattern := mux.Handler(r)
