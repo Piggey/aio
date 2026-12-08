@@ -44,11 +44,18 @@ func TestWithPrefix(t *testing.T) {
 			want:     "/api/typed",
 		},
 		{
-			name:     "prefiks jest doklejany do endpointu podgrupy, tag grupy zostaje bez prefiksu",
+			name:     "prefiks jest doklejany do sciezki grupy",
+			prefix:   "/api",
+			register: func(app *App) { app.Group("/users").GetStd("/{id}", handler) },
+			want:     "/api/users/{id}",
+			wantTags: []string{"/api/users"},
+		},
+		{
+			name:     "podgrupa dziedziczy prefiks raz",
 			prefix:   "/api",
 			register: func(app *App) { app.Group("/users").Group("/admins").GetStd("/{id}", handler) },
 			want:     "/api/users/admins/{id}",
-			wantTags: []string{"/users/admins"},
+			wantTags: []string{"/api/users/admins"},
 		},
 	}
 
