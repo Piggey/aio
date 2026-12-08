@@ -31,6 +31,14 @@ func WithDebug(debug bool) appOpt {
 	}
 }
 
+// WithPrefix prepends prefix to the path of every endpoint of the App, including the ones in groups.
+// For example with prefix "/api" the endpoint "/test" is served at "/api/test".
+func WithPrefix(prefix string) appOpt {
+	return func(app *App) {
+		app.prefix = prefix
+	}
+}
+
 func WithValidator(validate *validator.Validate) appOpt {
 	return func(app *App) {
 		app.binder = binder.New(binder.WithValidator(validate))

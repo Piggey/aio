@@ -17,6 +17,7 @@ the OpenAPI document with an interactive UI straight from your Go types.
   with a UI at `/openapi/ui` (Scalar by default, Swagger UI with `aio.WithUI(aio.OpenAPIUISwagger)`).
 - **Security schemes** – API key, HTTP (Basic, Bearer), mutual TLS, OAuth2 and OpenID Connect, attached per endpoint with `aio.WithSecurity`.
 - **Enums** – `aio.WithEnumType` documents a custom type as a list of allowed values.
+- **Global prefix** – `aio.WithPrefix("/api")` serves every endpoint, including the ones in groups, under `/api`.
 - **Groups and middlewares** – nested route groups, middlewares on the app, group or single endpoint;
   `middleware.Recover()` and `middleware.Logger()` included.
 - **Standard handlers** – `GetStd`, `PostStd`, … accept `func(w http.ResponseWriter, r *http.Request) error` when you need full control.

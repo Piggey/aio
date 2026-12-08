@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	pathpkg "path"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ type App struct {
 	binder *binder.Binder
 	oapi   oapi
 	debug  bool
+	prefix string
 
 	middlewares  []Middleware
 	endpointOpts []endpointOpt
@@ -199,6 +201,10 @@ func (app *App) RunTLS(addr string, certFile string, keyFile string) error {
 }
 
 func (app *App) addEndpoint(method string, path string, handlerFunc HandlerFunc, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) {
+	if app.prefix != "" {
+		path = pathpkg.Join(app.prefix, path)
+	}
+
 	ep := Endpoint{
 		method:      method,
 		path:        path,
