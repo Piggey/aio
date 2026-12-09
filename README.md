@@ -19,7 +19,7 @@ the OpenAPI document with an interactive UI straight from your Go types.
 - **Enums** – `aio.WithEnumType` documents a custom type as a list of allowed values.
 - **Global prefix** – `aio.WithPrefix("/api")` serves every endpoint, including the ones in groups, under `/api`.
 - **Groups and middlewares** – nested route groups, middlewares on the app, group or single endpoint;
-  `middleware.Recover()` and `middleware.Logger()` included.
+  `middleware.Recover()`, `middleware.Logger()` and `middleware.Gzip()` included.
 - **Standard handlers** – `GetStd`, `PostStd`, … accept `func(w http.ResponseWriter, r *http.Request) error` when you need full control.
 - **No router dependency** – built on the standard `net/http.ServeMux`.
 
