@@ -24,7 +24,7 @@ func WithDescription(description string) endpointOpt {
 
 func WithTags(tags ...string) endpointOpt {
 	return func(ep *Endpoint) {
-		ep.tags = append(ep.tags, tags...)
+		ep.tags = tags
 	}
 }
 
