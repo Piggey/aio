@@ -28,7 +28,7 @@ func TestGroupTags(t *testing.T) {
 	}{
 		{name: "endpoint aplikacji nie ma tagow", method: http.MethodGet, path: "/health", want: nil},
 		{name: "endpoint grupy ma tag pelnej sciezki grupy", method: http.MethodGet, path: "/users/{id}", want: []string{"/users"}},
-		{name: "tag grupy jest przed tagami endpointu", method: http.MethodPost, path: "/users", want: []string{"/users", "extra"}},
+		{name: "tagi endpointu nadpisuja tag grupy", method: http.MethodPost, path: "/users", want: []string{"extra"}},
 		{name: "podgrupa ma tylko swoj tag z pelnej sciezki", method: http.MethodGet, path: "/users/admins", want: []string{"/users/admins"}},
 	}
 
