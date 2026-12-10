@@ -13,19 +13,20 @@ import (
 )
 
 func (b *Binder) BindIn(r *http.Request, obj any) error {
-	err := bindReflect(r, obj)
+	err := bindParams(r, obj)
 	if err != nil {
-		return err
+		return fmt.Errorf("bind params: %w", err)
 	}
 
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
-		return fmt.Errorf("io.ReadAll: %w", err)
+		return fmt.Errorf("read body: %w", err)
 	}
+
 	if len(data) != 0 {
-		err := parseBody(r.Header.Get("Content-Type"), data, obj)
+		err := bindBody(r.Header.Get("Content-Type"), data, obj)
 		if err != nil {
-			return fmt.Errorf("body: %w", err)
+			return fmt.Errorf("bind body: %w", err)
 		}
 	}
 
@@ -37,15 +38,15 @@ func (b *Binder) BindIn(r *http.Request, obj any) error {
 	return nil
 }
 
-func parseBody(contentType string, data []byte, obj any) error {
+func bindBody(contentType string, data []byte, obj any) error {
 	mimetype, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
 		return fmt.Errorf("parse Content-Type: %w", err)
 	}
 
-	err = bindBody(mimetype, data, obj)
+	err = bindBodyPerMimetype(mimetype, data, obj)
 	if err != nil {
-		return fmt.Errorf("body: %w", err)
+		return err
 	}
 
 	return nil
@@ -56,7 +57,7 @@ const (
 	mimetypeApplicationXml  = "application/xml"
 )
 
-func bindBody(mimetype string, data []byte, obj any) error {
+func bindBodyPerMimetype(mimetype string, data []byte, obj any) error {
 	switch mimetype {
 	case mimetypeApplicationJson:
 		return json.Unmarshal(data, obj)
@@ -67,7 +68,7 @@ func bindBody(mimetype string, data []byte, obj any) error {
 	}
 }
 
-func bindReflect(r *http.Request, obj any) error {
+func bindParams(r *http.Request, obj any) error {
 	if obj == nil {
 		return fmt.Errorf("obj must be a non-nil pointer to a struct")
 	}
