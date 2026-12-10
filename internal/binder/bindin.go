@@ -23,12 +23,10 @@ func (b *Binder) BindIn(r *http.Request, obj any) error {
 		return fmt.Errorf("io.ReadAll: %w", err)
 	}
 	if len(data) != 0 {
-		err := parseBody(r.Header.Get("Content-Type"), data, &obj)
+		err := parseBody(r.Header.Get("Content-Type"), data, obj)
 		if err != nil {
 			return fmt.Errorf("body: %w", err)
 		}
-
-		return nil
 	}
 
 	err = b.validate.StructCtx(r.Context(), obj)
