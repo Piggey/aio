@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
+	"github.com/Piggey/aio/internal/openapi"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -209,6 +211,126 @@ func TestIntoMuxSchematBledu(t *testing.T) {
 			_ = app.intoMux()
 
 			assert.Contains(t, app.oapi.openAPI.Components.Schemas, tt.wantName)
+		})
+	}
+}
+
+func TestSuccessStatusCodeFor(t *testing.T) {
+	type item struct {
+		ID int `json:"id"`
+	}
+
+	tests := []struct {
+		name    string
+		method  string
+		outType reflect.Type
+		want    int
+	}{
+		{name: "POST z cialem daje 201", method: http.MethodPost, outType: reflect.TypeFor[item](), want: http.StatusCreated},
+		{name: "POST z pustym Out daje 204", method: http.MethodPost, outType: reflect.TypeFor[Empty](), want: http.StatusNoContent},
+		{name: "GET z cialem daje 200", method: http.MethodGet, outType: reflect.TypeFor[item](), want: http.StatusOK},
+		{name: "PUT z cialem daje 200", method: http.MethodPut, outType: reflect.TypeFor[item](), want: http.StatusOK},
+		{name: "DELETE z pustym Out daje 204", method: http.MethodDelete, outType: reflect.TypeFor[Empty](), want: http.StatusNoContent},
+		{name: "anonimowy pusty struct daje 204", method: http.MethodGet, outType: reflect.TypeFor[struct{}](), want: http.StatusNoContent},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, statusCodeFor(tt.method, tt.outType))
+		})
+	}
+}
+
+func TestStatusSukcesu(t *testing.T) {
+	type item struct {
+		ID int `json:"id"`
+	}
+
+	app := New("test", "1.0.0")
+	app.Post("/items", func(context.Context, Empty) (item, error) {
+		return item{ID: 1}, nil
+	})
+	app.Delete("/items", func(context.Context, Empty) (Empty, error) {
+		return Empty{}, nil
+	})
+	app.Group("/group").Post("/items", func(context.Context, Empty) (item, error) {
+		return item{ID: 2}, nil
+	})
+	app.GetStd("/std", func(w http.ResponseWriter, r *http.Request) error {
+		return nil
+	})
+	app.Get("/default", func(context.Context, Empty) (item, error) {
+		return item{ID: 3}, nil
+	})
+	handler := app.intoHandler()
+
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		operation   func(pathItem openapi.PathItem) *openapi.Operation
+		wantCode    int
+		wantBody    string
+		wantContent bool
+	}{
+		{
+			name:        "POST z cialem odpowiada 201",
+			method:      http.MethodPost,
+			path:        "/items",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Post },
+			wantCode:    http.StatusCreated,
+			wantBody:    `{"id":1}` + "\n",
+			wantContent: true,
+		},
+		{
+			name:      "pusty Out odpowiada 204 bez ciala",
+			method:    http.MethodDelete,
+			path:      "/items",
+			operation: func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Delete },
+			wantCode:  http.StatusNoContent,
+			wantBody:  "",
+		},
+		{
+			name:        "POST w grupie odpowiada 201",
+			method:      http.MethodPost,
+			path:        "/group/items",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Post },
+			wantCode:    http.StatusCreated,
+			wantBody:    `{"id":2}` + "\n",
+			wantContent: true,
+		},
+		{
+			name:      "endpoint Std jest opisany w openapi jako 200",
+			method:    http.MethodGet,
+			path:      "/std",
+			operation: func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Get },
+			wantCode:  http.StatusOK,
+			wantBody:  "",
+		},
+		{
+			name:        "GET z cialem odpowiada 200",
+			method:      http.MethodGet,
+			path:        "/default",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Get },
+			wantCode:    http.StatusOK,
+			wantBody:    `{"id":3}` + "\n",
+			wantContent: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, tt.wantCode, rec.Code)
+			assert.Equal(t, tt.wantBody, rec.Body.String())
+
+			responses := tt.operation(app.oapi.openAPI.Paths[tt.path]).Responses
+			assert.Len(t, responses, 1)
+			assert.Contains(t, responses, tt.wantCode)
+			assert.Equal(t, tt.wantContent, responses[tt.wantCode].Content != nil)
 		})
 	}
 }

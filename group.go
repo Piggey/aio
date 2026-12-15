@@ -78,16 +78,11 @@ func (g *Group) Query[In, Out any](path string, handlerFunc func(context.Context
 
 func (g *Group) Register[In, Out any](method string, path string, handlerFunc func(context.Context, In) (Out, error), endpointOpts ...endpointOpt) {
 	fullpath := g.getFullpath(path)
-
-	inType, outType, err := parseInOutTypes[In, Out](method, fullpath)
-	if err != nil {
-		panic(err)
-	}
-
 	groupTag := WithTags(g.path)
 	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
-	g.app.addEndpoint(method, fullpath, g.app.wrapHandlerFunc(handlerFunc), inType, outType, g.middlewares, opts...)
+	ep := g.app.newTypedEndpoint(method, fullpath, handlerFunc, g.middlewares, opts...)
+	g.app.addEndpoint(ep)
 }
 
 func (g *Group) GetStd(path string, handlerFunc HandlerFunc, endpointOpts ...endpointOpt) {
@@ -133,7 +128,8 @@ func (g *Group) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 	groupTag := WithTags(g.path)
 	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
-	g.app.addEndpoint(method, fullpath, handlerFunc, emptyType, emptyType, g.middlewares, opts...)
+	ep := newEndpoint(method, fullpath, handlerFunc, http.StatusOK, emptyType, emptyType, g.middlewares, opts...)
+	g.app.addEndpoint(ep)
 }
 
 func (g *Group) getFullpath(path string) string {

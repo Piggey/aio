@@ -10,6 +10,8 @@ type Endpoint struct {
 	handler     HandlerFunc
 	middlewares []Middleware
 
+	successStatusCode int
+
 	// openAPI
 	summary          string
 	description      string
