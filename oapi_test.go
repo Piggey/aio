@@ -23,6 +23,7 @@ func fieldOf[T any](t *testing.T, name string) reflect.StructField {
 
 func newTestOAPI() *oapi {
 	o := defaultOAPI("test", "v1")
+	o.errorType = reflect.TypeFor[ProblemDetails]()
 	return &o
 }
 

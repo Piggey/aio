@@ -11,8 +11,10 @@ the OpenAPI document with an interactive UI straight from your Go types.
 - **Request binding** – fields from `path`, `query`, `header` and `cookie` tags, body as JSON or XML (by `Content-Type`).
 - **Validation** – `validate` tags via [go-playground/validator](https://github.com/go-playground/validator) (`aio.WithValidator`).
 - **Content negotiation** – responses encoded as JSON or XML based on the `Accept` header.
-- **Problem Details errors** – return `aio.Error(...)` or one of the `aio.Err...` values; any other error becomes `500`.
+- **Problem Details errors** – return `aio.Error(...)` (an `aio.HTTPError`) or one of the `aio.Err...` values; any other error becomes `500`.
   Unknown paths (`404`) and wrong methods (`405`) are answered the same way. `aio.WithDebug(true)` fills in `detail`.
+- **Custom error body** – `aio.WithErrorMapper(func(ctx context.Context, err aio.HTTPError, debug bool) MyError {...})`
+  replaces Problem Details with your own type, in the responses and in OpenAPI.
 - **OpenAPI 3.2** – document generated from the endpoints and their types, served at `/openapi/json`,
   with a UI at `/openapi/ui` (Scalar by default, Swagger UI with `aio.WithUI(aio.OpenAPIUISwagger)`).
 - **Security schemes** – API key, HTTP (Basic, Bearer), mutual TLS, OAuth2 and OpenID Connect, attached per endpoint with `aio.WithSecurity`.

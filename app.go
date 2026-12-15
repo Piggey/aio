@@ -23,6 +23,8 @@ type App struct {
 	debug  bool
 	prefix string
 
+	errorMapper func(ctx context.Context, httperr HTTPError, debug bool) any
+
 	middlewares  []Middleware
 	endpointOpts []endpointOpt
 	endpoints    []Endpoint
@@ -42,29 +44,28 @@ func New(name string, version string, appOpts ...appOpt) *App {
 		app.binder = binder.New()
 	}
 
+	if app.errorMapper == nil {
+		WithErrorMapper(problemDetailsMapper)(&app)
+	}
+
 	return &app
 }
 
+// ErrorHandler answers the request with the status of the HTTPError found in err (500 if there is none)
+// and the body created by the error mapper of the App.
 func (app *App) ErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
-	pd := problemDetailsFor(err, app.debug)
-	_ = app.binder.BindOut(w, r, pd.Status, pd)
+	httpErr := toHTTPError(err)
+	body := app.errorMapper(r.Context(), httpErr, app.debug)
+	_ = app.binder.BindOut(w, r, httpErr.Status, body)
 }
 
-func problemDetailsFor(err error, debug bool) ProblemDetails {
-	pd, ok := errors.AsType[ProblemDetails](err)
-	if !ok {
-		pd = ProblemDetails{
-			Title:  http.StatusText(http.StatusInternalServerError),
-			Status: http.StatusInternalServerError,
-			Detail: err.Error(),
-		}
+func toHTTPError(err error) HTTPError {
+	httpErr, ok := errors.AsType[HTTPError](err)
+	if ok {
+		return httpErr
 	}
 
-	if !debug {
-		pd.Detail = ""
-	}
-
-	return pd
+	return Error(http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), err)
 }
 
 // UseMiddleware adds middlewares to the endpoints and groups registered after the call.
@@ -246,6 +247,10 @@ func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, I
 func (app *App) intoMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	methodsByPath := make(map[string][]string, len(app.endpoints))
+
+	if app.oapi.isEnabled {
+		app.oapi.addErrorSchema()
+	}
 
 	for _, ep := range app.endpoints {
 		pattern := fmt.Sprintf("%s %s", ep.method, ep.path)

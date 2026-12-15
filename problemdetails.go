@@ -1,30 +1,25 @@
 package aio
 
-import "fmt"
+import "context"
 
+// ProblemDetails is the default error response body, see RFC 9457.
 type ProblemDetails struct {
 	Title  string `json:"title" xml:"title"`
 	Status int    `json:"status" xml:"status"`
 	Detail string `json:"detail,omitempty" xml:"detail,omitempty"`
 }
 
-func (pd ProblemDetails) Error() string {
-	if pd.Detail == "" {
-		return pd.Title
+// problemDetailsMapper is the default error mapper of the App.
+// Detail is filled with the message of HTTPError.Err only in debug, so internal errors don't leak to the client.
+func problemDetailsMapper(ctx context.Context, err HTTPError, debug bool) ProblemDetails {
+	pd := ProblemDetails{
+		Title:  err.Title,
+		Status: err.Status,
 	}
 
-	return fmt.Sprintf("%s: %s", pd.Title, pd.Detail)
-}
-
-func Error(status int, title string, err error) ProblemDetails {
-	detail := ""
-	if err != nil {
-		detail = err.Error()
+	if debug && err.Err != nil {
+		pd.Detail = err.Err.Error()
 	}
 
-	return ProblemDetails{
-		Title:  title,
-		Status: status,
-		Detail: detail,
-	}
+	return pd
 }

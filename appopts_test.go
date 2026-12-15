@@ -71,6 +71,44 @@ func TestWithPrefix(t *testing.T) {
 	}
 }
 
+func TestWithErrorMapperTypWalidacja(t *testing.T) {
+	tests := []struct {
+		name      string
+		opt       func() appOpt
+		wantPanic string
+	}{
+		{
+			name: "struct jest akceptowany",
+			opt:  func() appOpt { return WithErrorMapper(problemDetailsMapper) },
+		},
+		{
+			name: "string powoduje panic",
+			opt: func() appOpt {
+				return WithErrorMapper(func(context.Context, HTTPError, bool) string { return "" })
+			},
+			wantPanic: "aio: error mapper type string has to be a struct",
+		},
+		{
+			name: "wskaznik na struct powoduje panic",
+			opt: func() appOpt {
+				return WithErrorMapper(func(context.Context, HTTPError, bool) *ProblemDetails { return nil })
+			},
+			wantPanic: "aio: error mapper type *aio.ProblemDetails has to be a struct",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantPanic == "" {
+				assert.NotPanics(t, func() { tt.opt() })
+				return
+			}
+
+			assert.PanicsWithValue(t, tt.wantPanic, func() { tt.opt() })
+		})
+	}
+}
+
 func TestWithPrefixRouting(t *testing.T) {
 	app := New("test", "1.0.0", WithPrefix("/api"), WithOpenAPIOptions(WithOpenAPI(false)))
 	app.GetStd("/test", func(w http.ResponseWriter, r *http.Request) error {

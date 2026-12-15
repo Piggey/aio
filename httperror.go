@@ -1,8 +1,38 @@
 package aio
 
 import (
+	"fmt"
 	"net/http"
 )
+
+// HTTPError is an error with the HTTP status code it should be answered with.
+// Handlers and middlewares return it to end the request with Status;
+// any other error is answered with 500. The response body is created by the error mapper of the App.
+type HTTPError struct {
+	Status int
+	Title  string
+	Err    error
+}
+
+func (e HTTPError) Error() string {
+	if e.Err == nil {
+		return e.Title
+	}
+
+	return fmt.Sprintf("%s: %s", e.Title, e.Err)
+}
+
+func (e HTTPError) Unwrap() error {
+	return e.Err
+}
+
+func Error(status int, title string, err error) HTTPError {
+	return HTTPError{
+		Status: status,
+		Title:  title,
+		Err:    err,
+	}
+}
 
 var (
 	ErrBadRequest                   error = Error(http.StatusBadRequest, http.StatusText(http.StatusBadRequest), nil)

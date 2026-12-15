@@ -1,7 +1,10 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -9,8 +12,13 @@ import (
 
 	"github.com/Piggey/aio"
 	"github.com/Piggey/aio/middleware"
-	"github.com/go-playground/validator/v10"
 )
+
+type MojWlasnyBlad struct {
+	Tytul    string       `json:"tytul"`
+	KodBledu MyCustomEnum `json:"kodBledu"`
+	Stringi  []string     `json:"stringi"`
+}
 
 type MyCustomEnum string
 
@@ -32,11 +40,27 @@ func main() {
 			aio.WithEnumType(MyCustomEnumValues),
 			aio.WithOpenAPI(true),
 		),
-		aio.WithValidator(validator.New()),
 		aio.WithDebug(true),
+		aio.WithErrorMapper(func(ctx context.Context, httperr aio.HTTPError, debug bool) MojWlasnyBlad {
+			kod := MyCustomEnumFirst
+			if errors.Is(httperr.Err, sql.ErrNoRows) {
+				kod = MyCustomEnumSecond
+			}
+
+			mwb := MojWlasnyBlad{
+				Tytul:    httperr.Title,
+				KodBledu: kod,
+			}
+
+			if debug {
+				mwb.Stringi = append(mwb.Stringi, "dibag")
+			}
+
+			return mwb
+		}),
 	)
 
-	app.UseMiddleware(middleware.Recover(), middleware.Logger(nil))
+	app.UseMiddleware(middleware.Recover(), middleware.Logger(nil), middleware.Gzip(gzip.DefaultCompression))
 
 	app.Get("/test/{id}", func(ctx context.Context, req TestParamRequest) (struct{}, error) {
 		log.Println("test")

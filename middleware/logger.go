@@ -38,10 +38,12 @@ func Logger(logger *slog.Logger) aio.Middleware {
 			if err != nil {
 				attrs = append(attrs, slog.String("err", err.Error()))
 
-				pd, ok := errors.AsType[aio.ProblemDetails](err)
+				status := http.StatusInternalServerError
+				httpErr, ok := errors.AsType[aio.HTTPError](err)
 				if ok {
-					attrs = append(attrs, slog.Int("status", pd.Status))
+					status = httpErr.Status
 				}
+				attrs = append(attrs, slog.Int("status", status))
 
 				logger.LogAttrs(r.Context(), slog.LevelError, "request", attrs...)
 				return err

@@ -24,6 +24,7 @@ type oapi struct {
 	schemaPath string
 	openAPI    openapi.OpenAPI
 	enums      map[reflect.Type][]any // registered with WithEnumType
+	errorType  reflect.Type           // body of the error responses, set by WithErrorMapper
 }
 
 func defaultOAPI(name string, version string) oapi {
@@ -57,6 +58,12 @@ func (o *oapi) addSecurityScheme(name string, scheme openapi.SecurityScheme, opt
 	}
 
 	o.openAPI.Components.SecuritySchemes[name] = scheme
+}
+
+// addErrorSchema registers the error type as a component schema,
+// even if no endpoint declares error status codes with WithErrorStatusCodes.
+func (o *oapi) addErrorSchema() {
+	_ = o.schemaFor(o.errorType, "json")
 }
 
 // schemaHandler serves the OpenAPI document. It has to be created after all the endpoints are added.
@@ -213,9 +220,8 @@ func (o *oapi) parseOutType(outType reflect.Type, errorStatusCodes []int) map[in
 		http.StatusOK: o.newResponse(http.StatusOK, outType),
 	}
 
-	problemDetailsType := reflect.TypeFor[ProblemDetails]()
 	for _, statusCode := range errorStatusCodes {
-		responses[statusCode] = o.newResponse(statusCode, problemDetailsType)
+		responses[statusCode] = o.newResponse(statusCode, o.errorType)
 	}
 
 	return responses

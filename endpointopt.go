@@ -41,7 +41,7 @@ func WithSecurity(name string, scopes ...string) endpointOpt {
 }
 
 // WithErrorStatusCodes declares HTTP status codes the endpoint may return an error with.
-// Each of them is described in OpenAPI as a ProblemDetails response.
+// Each of them is described in OpenAPI with the error type of the App (ProblemDetails by default, see WithErrorMapper).
 func WithErrorStatusCodes(statusCodes ...int) endpointOpt {
 	return func(ep *Endpoint) {
 		ep.errorStatusCodes = append(ep.errorStatusCodes, statusCodes...)

@@ -1,6 +1,7 @@
 package aio
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,53 +12,203 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestProblemDetailsFor(t *testing.T) {
+func TestToHTTPError(t *testing.T) {
 	errDomain := errors.New("domain error")
 	conflict := Error(http.StatusConflict, "conflict", errDomain)
 
 	tests := []struct {
-		name  string
-		err   error
-		debug bool
-		want  ProblemDetails
+		name string
+		err  error
+		want HTTPError
 	}{
 		{
-			name: "ProblemDetails jest zwracany bez zmian",
+			name: "HTTPError jest zwracany bez zmian",
 			err:  ErrNotFound,
-			want: ProblemDetails{Title: "Not Found", Status: http.StatusNotFound},
+			want: HTTPError{Status: http.StatusNotFound, Title: "Not Found"},
 		},
 		{
-			name: "ProblemDetails opakowany przez fmt.Errorf jest odnajdywany",
+			name: "HTTPError opakowany przez fmt.Errorf jest odnajdywany",
 			err:  fmt.Errorf("app.binder.BindIn: %w", ErrBadRequest),
-			want: ProblemDetails{Title: "Bad Request", Status: http.StatusBadRequest},
+			want: HTTPError{Status: http.StatusBadRequest, Title: "Bad Request"},
 		},
 		{
-			name: "ProblemDetails w errors.Join jest odnajdywany",
+			name: "HTTPError w errors.Join jest odnajdywany",
 			err:  errors.Join(errDomain, conflict),
-			want: ProblemDetails{Title: "conflict", Status: http.StatusConflict},
+			want: conflict,
 		},
 		{
-			name: "nieznany blad daje 500",
+			name: "nieznany blad daje 500 z oryginalnym bledem w Err",
 			err:  errDomain,
-			want: ProblemDetails{Title: "Internal Server Error", Status: http.StatusInternalServerError},
-		},
-		{
-			name:  "debug zachowuje Detail z ProblemDetails",
-			err:   conflict,
-			debug: true,
-			want:  ProblemDetails{Title: "conflict", Status: http.StatusConflict, Detail: "domain error"},
-		},
-		{
-			name:  "debug wpisuje tresc nieznanego bledu do Detail",
-			err:   errDomain,
-			debug: true,
-			want:  ProblemDetails{Title: "Internal Server Error", Status: http.StatusInternalServerError, Detail: "domain error"},
+			want: HTTPError{Status: http.StatusInternalServerError, Title: "Internal Server Error", Err: errDomain},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, problemDetailsFor(tt.err, tt.debug))
+			assert.Equal(t, tt.want, toHTTPError(tt.err))
+		})
+	}
+}
+
+func TestHTTPError(t *testing.T) {
+	errDomain := errors.New("domain error")
+
+	tests := []struct {
+		name        string
+		err         HTTPError
+		wantMessage string
+		wantUnwrap  error
+	}{
+		{
+			name:        "bez bledu komunikatem jest tytul",
+			err:         Error(http.StatusNotFound, "Not Found", nil),
+			wantMessage: "Not Found",
+			wantUnwrap:  nil,
+		},
+		{
+			name:        "z bledem komunikat zawiera tytul i blad, ktory da sie odpakowac",
+			err:         Error(http.StatusConflict, "conflict", errDomain),
+			wantMessage: "conflict: domain error",
+			wantUnwrap:  errDomain,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.wantMessage, tt.err.Error())
+			assert.Equal(t, tt.wantUnwrap, tt.err.Unwrap())
+		})
+	}
+}
+
+func TestProblemDetailsMapper(t *testing.T) {
+	conflict := Error(http.StatusConflict, "conflict", errors.New("domain error"))
+
+	tests := []struct {
+		name  string
+		err   HTTPError
+		debug bool
+		want  ProblemDetails
+	}{
+		{
+			name: "bez debug Detail jest pusty",
+			err:  conflict,
+			want: ProblemDetails{Title: "conflict", Status: http.StatusConflict},
+		},
+		{
+			name:  "debug wpisuje tresc bledu do Detail",
+			err:   conflict,
+			debug: true,
+			want:  ProblemDetails{Title: "conflict", Status: http.StatusConflict, Detail: "domain error"},
+		},
+		{
+			name:  "debug bez bledu zostawia pusty Detail",
+			err:   HTTPError{Status: http.StatusNotFound, Title: "Not Found"},
+			debug: true,
+			want:  ProblemDetails{Title: "Not Found", Status: http.StatusNotFound},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, problemDetailsMapper(context.Background(), tt.err, tt.debug))
+		})
+	}
+}
+
+type customError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Debug   bool   `json:"debug"`
+}
+
+func customErrorMapper(ctx context.Context, err HTTPError, debug bool) customError {
+	return customError{Code: err.Status, Message: err.Title, Debug: debug}
+}
+
+func TestWithErrorMapper(t *testing.T) {
+	app := New("test", "1.0.0", WithDebug(true), WithErrorMapper(customErrorMapper))
+	app.Get("/items/{id}", func(ctx context.Context, in struct {
+		ID int `path:"id"`
+	}) (Empty, error) {
+		return Empty{}, Error(http.StatusConflict, "conflict", errors.New("domain error"))
+	}, WithErrorStatusCodes(http.StatusConflict))
+	handler := app.intoHandler()
+
+	tests := []struct {
+		name     string
+		method   string
+		path     string
+		wantCode int
+		want     customError
+	}{
+		{
+			name:     "blad handlera jest mapowany na wlasny typ",
+			method:   http.MethodGet,
+			path:     "/items/1",
+			wantCode: http.StatusConflict,
+			want:     customError{Code: http.StatusConflict, Message: "conflict", Debug: true},
+		},
+		{
+			name:     "blad bindowania jest mapowany na wlasny typ",
+			method:   http.MethodGet,
+			path:     "/items/abc",
+			wantCode: http.StatusBadRequest,
+			want:     customError{Code: http.StatusBadRequest, Message: "Bad Request", Debug: true},
+		},
+		{
+			name:     "nieznana sciezka jest mapowana na wlasny typ",
+			method:   http.MethodGet,
+			path:     "/nieznana",
+			wantCode: http.StatusNotFound,
+			want:     customError{Code: http.StatusNotFound, Message: "Not Found", Debug: true},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, tt.wantCode, rec.Code)
+			got := customError{}
+			err := json.Unmarshal(rec.Body.Bytes(), &got)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("openapi opisuje bledy wlasnym typem", func(t *testing.T) {
+		got := app.oapi.openAPI.Paths["/items/{id}"].Get.Responses[http.StatusConflict].Content["application/json"].Schema.Ref
+		assert.Equal(t, "#/components/schemas/aio.customError", got)
+	})
+}
+
+func TestIntoMuxSchematBledu(t *testing.T) {
+	tests := []struct {
+		name     string
+		appOpts  []appOpt
+		wantName string
+	}{
+		{
+			name:     "domyslny ProblemDetails trafia do schematow bez WithErrorStatusCodes",
+			wantName: "aio.ProblemDetails",
+		},
+		{
+			name:     "wlasny typ bledu trafia do schematow bez WithErrorStatusCodes",
+			appOpts:  []appOpt{WithErrorMapper(customErrorMapper)},
+			wantName: "aio.customError",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := New("test", "1.0.0", tt.appOpts...)
+			app.Get("/items", func(context.Context, Empty) (Empty, error) { return Empty{}, nil })
+			_ = app.intoMux()
+
+			assert.Contains(t, app.oapi.openAPI.Components.Schemas, tt.wantName)
 		})
 	}
 }
