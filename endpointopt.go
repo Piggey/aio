@@ -1,7 +1,5 @@
 package aio
 
-import "fmt"
-
 type endpointOpt func(ep *Endpoint)
 
 // WithMiddlewares adds middlewares applied only to this endpoint.
@@ -39,19 +37,6 @@ func WithSecurity(name string, scopes ...string) endpointOpt {
 			name: append([]string{}, scopes...), // scopes are required, serialize as [] instead of null
 		}
 		ep.security = append(ep.security, requirement)
-	}
-}
-
-// WithSuccessStatusCode sets the status code of the successful response, 200 by default. It has to be 2xx.
-// With 204 No Content and 205 Reset Content the response has no body, so the Out type has to be an empty struct.
-// Std handlers write the status themselves, for them it is only described in OpenAPI.
-func WithSuccessStatusCode(statusCode int) endpointOpt {
-	if statusCode < 200 || statusCode > 299 {
-		panic(fmt.Sprintf("aio: success status code %d has to be 2xx", statusCode))
-	}
-
-	return func(ep *Endpoint) {
-		ep.successStatusCode = statusCode
 	}
 }
 

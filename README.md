@@ -11,8 +11,8 @@ the OpenAPI document with an interactive UI straight from your Go types.
 - **Request binding** – fields from `path`, `query`, `header` and `cookie` tags, body as JSON or XML (by `Content-Type`).
 - **Validation** – `validate` tags via [go-playground/validator](https://github.com/go-playground/validator) (`aio.WithValidator`).
 - **Content negotiation** – responses encoded as JSON or XML based on the `Accept` header.
-- **Success status code** – `aio.WithSuccessStatusCode(http.StatusCreated)` changes the default `200`, in the response and in OpenAPI;
-  `204` and `205` are sent without a body.
+- **Success status code by convention** – `201 Created` for `POST`, `204 No Content` (without a body) when `Out` is an empty struct
+  such as `aio.Empty`, `200 OK` otherwise; the same status is described in OpenAPI.
 - **Problem Details errors** – return `aio.Error(...)` (an `aio.HTTPError`) or one of the `aio.Err...` values; any other error becomes `500`.
   Unknown paths (`404`) and wrong methods (`405`) are answered the same way. `aio.WithDebug(true)` fills in `detail`.
 - **Custom error body** – `aio.WithErrorMapper(func(ctx context.Context, err aio.HTTPError, debug bool) MyError {...})`

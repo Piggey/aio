@@ -178,8 +178,7 @@ func (app *App) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 	fullpath := app.getFullpath(path)
 	opts := slices.Concat(app.endpointOpts, endpointOpts)
 
-	ep := newEndpoint(method, fullpath, emptyType, emptyType, app.middlewares, opts...)
-	ep.handler = handlerFunc
+	ep := newEndpoint(method, fullpath, handlerFunc, http.StatusOK, emptyType, emptyType, app.middlewares, opts...)
 	app.addEndpoint(ep)
 }
 
@@ -201,12 +200,13 @@ func (app *App) RunTLS(addr string, certFile string, keyFile string) error {
 	return http.ListenAndServeTLS(addr, certFile, keyFile, handler)
 }
 
-func newEndpoint(method string, path string, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) Endpoint {
+func newEndpoint(method string, path string, handlerFunc HandlerFunc, successStatusCode int, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) Endpoint {
 	ep := Endpoint{
 		method:            method,
 		path:              path,
+		handler:           handlerFunc,
 		middlewares:       middlewares,
-		successStatusCode: http.StatusOK,
+		successStatusCode: successStatusCode,
 		inType:            inType,
 		outType:           outType,
 	}
@@ -224,14 +224,22 @@ func (app *App) newTypedEndpoint[In, Out any](method string, path string, handle
 		panic(err)
 	}
 
-	ep := newEndpoint(method, path, inType, outType, middlewares, endpointOpts...)
+	statusCode := statusCodeFor(method, outType)
+	handler := app.wrapHandlerFunc(handlerFunc, statusCode)
 
-	if !bodyAllowedForStatus(ep.successStatusCode) && !isEmptyStruct(outType) {
-		panic(fmt.Sprintf("aio: %s %s: Out type %s has to be an empty struct for status code %d", method, path, outType, ep.successStatusCode))
+	return newEndpoint(method, path, handler, statusCode, inType, outType, middlewares, endpointOpts...)
+}
+
+func statusCodeFor(method string, outType reflect.Type) int {
+	if isEmptyStruct(outType) {
+		return http.StatusNoContent
 	}
 
-	ep.handler = app.wrapHandlerFunc(handlerFunc, ep.successStatusCode)
-	return ep
+	if method == http.MethodPost {
+		return http.StatusCreated
+	}
+
+	return http.StatusOK
 }
 
 func (app *App) addEndpoint(ep Endpoint) {
@@ -252,7 +260,7 @@ func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, I
 			return err
 		}
 
-		if !bodyAllowedForStatus(successStatusCode) {
+		if successStatusCode == http.StatusNoContent {
 			w.WriteHeader(successStatusCode)
 			return nil
 		}
@@ -264,10 +272,6 @@ func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, I
 
 		return nil
 	}
-}
-
-func bodyAllowedForStatus(statusCode int) bool {
-	return statusCode != http.StatusNoContent && statusCode != http.StatusResetContent
 }
 
 func (app *App) intoMux() *http.ServeMux {

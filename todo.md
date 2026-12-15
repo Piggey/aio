@@ -10,8 +10,8 @@
       np. `WithServer(func(*http.Server))` albo jawne opcje timeoutow.
 
 ### Kontrola nad odpowiedzia w typowanych handlerach
-- [x] `WithSuccessStatusCode(http.StatusCreated)` – status sukcesu w odpowiedzi i w OpenAPI.
-- [x] `204 No Content` / `205 Reset Content` bez ciala.
+- [x] Status sukcesu z konwencji: `201` dla POST, `204` bez ciala dla pustego `Out`, `200` dla reszty
+      (w odpowiedzi i w OpenAPI).
 - [ ] Naglowki i ciasteczka odpowiedzi – tagi `header:"Location"`, `cookie:"..."` w `Out`
       (symetrycznie do bindowania wejscia), opisane tez w OpenAPI.
 

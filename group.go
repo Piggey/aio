@@ -128,8 +128,7 @@ func (g *Group) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 	groupTag := WithTags(g.path)
 	opts := slices.Concat([]endpointOpt{groupTag}, g.endpointOpts, endpointOpts)
 
-	ep := newEndpoint(method, fullpath, emptyType, emptyType, g.middlewares, opts...)
-	ep.handler = handlerFunc
+	ep := newEndpoint(method, fullpath, handlerFunc, http.StatusOK, emptyType, emptyType, g.middlewares, opts...)
 	g.app.addEndpoint(ep)
 }
 
