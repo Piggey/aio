@@ -81,6 +81,20 @@ type jsonOnlyBody struct {
 	Name string `json:"name" xml:"-"`
 }
 
+type headersOnly struct {
+	Location string `header:"Location"`
+	Session  string `cookie:"session"`
+}
+
+type created struct {
+	ID       int      `json:"id"`
+	Location string   `header:"Location" validate:"required"`
+	Total    int      `header:"X-Total-Count"`
+	Session  string   `cookie:"session"`
+	Theme    string   `cookie:"theme"`
+	Links    []string `header:"Link" json:"links"`
+}
+
 type mixed struct {
 	ID   int    `path:"id"`
 	Name string `json:"name"`
@@ -109,10 +123,25 @@ func TestDerefType(t *testing.T) {
 	}
 }
 
-func TestIsEmptyStruct(t *testing.T) {
-	assert.True(t, isEmptyStruct(reflect.TypeFor[struct{}]()))
-	assert.False(t, isEmptyStruct(reflect.TypeFor[item]()))
-	assert.False(t, isEmptyStruct(reflect.TypeFor[int]()))
+func TestHasResponseBody(t *testing.T) {
+	tests := []struct {
+		name string
+		t    reflect.Type
+		want bool
+	}{
+		{name: "pusty struct", t: reflect.TypeFor[struct{}](), want: false},
+		{name: "struct z cialem", t: reflect.TypeFor[item](), want: true},
+		{name: "wskaznik na struct z cialem", t: reflect.TypeFor[*item](), want: true},
+		{name: "tylko naglowki i ciasteczka", t: reflect.TypeFor[headersOnly](), want: false},
+		{name: "naglowki i cialo", t: reflect.TypeFor[created](), want: true},
+		{name: "nie struct", t: reflect.TypeFor[int](), want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, hasResponseBody(tt.t))
+		})
+	}
 }
 
 func TestNewOperationID(t *testing.T) {
@@ -509,6 +538,39 @@ func TestNewResponse(t *testing.T) {
 			},
 		}, got)
 	})
+}
+
+func TestNewResponse_NaglowkiICiasteczka(t *testing.T) {
+	o := newTestOAPI()
+	got := o.newResponse(http.StatusCreated, reflect.TypeFor[created]())
+
+	stringsSchema := openapi.SchemaSimpleOrRef{Type: openapi.DataTypeArray, Items: &stringSchema}
+	assert.Equal(t, map[string]openapi.Header{
+		"Location":      {Schema: &stringSchema, Required: true},
+		"X-Total-Count": {Schema: &intSchema},
+		"Link":          {Schema: &stringsSchema},
+		"Set-Cookie":    {Description: "Cookies: session, theme", Schema: &stringSchema},
+	}, got.Headers)
+	assert.Equal(t, "#/components/schemas/aio.created", got.Content["application/json"].Schema.Ref)
+
+	// pola naglowkow i ciasteczek bez tagu json nie sa czescia schemy ciala
+	assert.Equal(t, openapi.Schema{
+		Type: openapi.DataTypeObject,
+		Properties: map[string]openapi.SchemaSimpleOrRef{
+			"id":    intSchema,
+			"links": stringsSchema,
+		},
+	}, o.openAPI.Components.Schemas["aio.created"])
+}
+
+func TestNewResponse_TylkoNaglowki(t *testing.T) {
+	o := newTestOAPI()
+	got := o.newResponse(http.StatusNoContent, reflect.TypeFor[headersOnly]())
+
+	assert.Nil(t, got.Content)
+	assert.Contains(t, got.Headers, "Location")
+	assert.Contains(t, got.Headers, "Set-Cookie")
+	assert.NotContains(t, o.openAPI.Components.Schemas, "aio.headersOnly")
 }
 
 func TestParseOutType(t *testing.T) {

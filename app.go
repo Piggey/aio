@@ -224,6 +224,16 @@ func (app *App) newTypedEndpoint[In, Out any](method string, path string, handle
 		panic(err)
 	}
 
+	for _, field := range outParamsInBody(outType) {
+		slog.Warn(
+			"header or cookie field of the Out type is also written to the response body, tag it with `json:\"-\" xml:\"-\"`",
+			slog.String("method", method),
+			slog.String("path", path),
+			slog.String("type", outType.String()),
+			slog.String("field", field),
+		)
+	}
+
 	statusCode := statusCodeFor(method, outType)
 	handler := app.wrapHandlerFunc(handlerFunc, statusCode)
 
@@ -231,7 +241,7 @@ func (app *App) newTypedEndpoint[In, Out any](method string, path string, handle
 }
 
 func statusCodeFor(method string, outType reflect.Type) int {
-	if isEmptyStruct(outType) {
+	if !hasResponseBody(outType) {
 		return http.StatusNoContent
 	}
 
@@ -258,11 +268,6 @@ func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, I
 		out, err := handlerFunc(r.Context(), in)
 		if err != nil {
 			return err
-		}
-
-		if successStatusCode == http.StatusNoContent {
-			w.WriteHeader(successStatusCode)
-			return nil
 		}
 
 		err = app.binder.BindOut(w, r, successStatusCode, out)
@@ -391,6 +396,26 @@ func parseInOutTypes[In, Out any](method string, path string) (inType reflect.Ty
 	}
 
 	return inType, outType, nil
+}
+
+// outParamsInBody returns the header and cookie fields of outType that json or xml would encode in the body.
+func outParamsInBody(outType reflect.Type) []string {
+	fields := []string{}
+	for field := range outType.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+
+		if field.Tag.Get(binder.TagHeader) == "" && field.Tag.Get(binder.TagCookie) == "" {
+			continue
+		}
+
+		if field.Tag.Get("json") != "-" || field.Tag.Get("xml") != "-" {
+			fields = append(fields, field.Name)
+		}
+	}
+
+	return fields
 }
 
 func preflightHandler(methods []string) http.Handler {

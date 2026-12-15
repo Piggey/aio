@@ -78,8 +78,16 @@ type (
 
 	Response struct {
 		Description string               `json:"description,omitempty"`
-		Headers     map[string]Param     `json:"headers,omitempty"`
+		Headers     map[string]Header    `json:"headers,omitempty"`
 		Content     map[string]MediaType `json:"content,omitempty"`
+	}
+
+	// Header describes a response header. Its name is the key in Response.Headers.
+	Header struct {
+		Description string             `json:"description,omitempty"`
+		Schema      *SchemaSimpleOrRef `json:"schema,omitempty"`
+		Deprecated  bool               `json:"deprecated,omitempty"`
+		Required    bool               `json:"required,omitempty"`
 	}
 
 	Param struct {

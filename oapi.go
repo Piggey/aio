@@ -227,16 +227,18 @@ func (o *oapi) parseOutType(outType reflect.Type, successStatusCode int, errorSt
 	return responses
 }
 
-// newResponse describes a response body the way binder.BindOut writes it:
-// json by default, xml if requested with the Accept header. Both share the json schema.
+// newResponse describes a response the way binder.BindOut writes it: header and cookie fields as headers,
+// the rest as the body - json by default, xml if requested with the Accept header. Both share the json schema.
 func (o *oapi) newResponse(statusCode int, t reflect.Type) openapi.Response {
+	t, _ = derefType(t)
+
 	response := openapi.Response{
 		Description: http.StatusText(statusCode),
+		Headers:     o.responseHeaders(t),
 	}
 
-	t, _ = derefType(t)
-	if isEmptyStruct(t) {
-		return response // struct{} - nothing worth describing
+	if !hasResponseBody(t) {
+		return response // nothing worth describing
 	}
 
 	schema := o.schemaFor(t, "json")
@@ -246,6 +248,63 @@ func (o *oapi) newResponse(statusCode int, t reflect.Type) openapi.Response {
 	}
 
 	return response
+}
+
+// responseHeaders describes the header fields of the struct and its cookie fields as the Set-Cookie header.
+func (o *oapi) responseHeaders(t reflect.Type) map[string]openapi.Header {
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+
+	headers := map[string]openapi.Header{}
+	var cookies []string
+	cookiesRequired := false
+
+	for field := range t.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+
+		if name := field.Tag.Get(binder.TagHeader); name != "" {
+			baseSchema := o.schemaFor(field.Type, "")
+			schema := withValidateRules(baseSchema, field.Tag.Get("validate"))
+			headers[name] = openapi.Header{
+				Schema:   &schema,
+				Required: isRequired(field),
+			}
+		}
+
+		if name := field.Tag.Get(binder.TagCookie); name != "" {
+			cookies = append(cookies, name)
+			cookiesRequired = cookiesRequired || isRequired(field)
+		}
+	}
+
+	if len(cookies) > 0 {
+		headers["Set-Cookie"] = openapi.Header{
+			Description: "Cookies: " + strings.Join(cookies, ", "),
+			Schema:      &openapi.SchemaSimpleOrRef{Type: openapi.DataTypeString},
+			Required:    cookiesRequired,
+		}
+	}
+
+	if len(headers) == 0 {
+		return nil
+	}
+
+	return headers
+}
+
+// hasResponseBody reports whether binder.BindOut writes a body for the type:
+// a struct needs a field outside of headers and cookies, unless it encodes itself.
+func hasResponseBody(t reflect.Type) bool {
+	t, _ = derefType(t)
+	if t.Kind() != reflect.Struct || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Marshaler]()) {
+		return true
+	}
+
+	has, _ := hasBody(t, "json")
+	return has
 }
 
 func (o *oapi) parseInType(inType reflect.Type) (parameters []openapi.Param, reqBody *openapi.RequestBody) {
@@ -576,8 +635,4 @@ func derefType(t reflect.Type) (reflect.Type, bool) {
 	}
 
 	return t, nullable
-}
-
-func isEmptyStruct(t reflect.Type) bool {
-	return t.Kind() == reflect.Struct && t.NumField() == 0
 }

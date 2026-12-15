@@ -335,6 +335,66 @@ func TestStatusSukcesu(t *testing.T) {
 	}
 }
 
+func TestNaglowkiICiasteczkaOdpowiedzi(t *testing.T) {
+	type created struct {
+		ID       int    `json:"id"`
+		Location string `header:"Location" json:"-" xml:"-"`
+		Session  string `cookie:"session" json:"-" xml:"-"`
+	}
+
+	type redirect struct {
+		Location string `header:"Location" json:"-" xml:"-"`
+	}
+
+	app := New("test", "1.0.0")
+	app.Post("/items", func(context.Context, Empty) (created, error) {
+		return created{ID: 1, Location: "/items/1", Session: "abc"}, nil
+	})
+	app.Put("/items", func(context.Context, Empty) (redirect, error) {
+		return redirect{Location: "/items/2"}, nil
+	})
+	handler := app.intoHandler()
+
+	tests := []struct {
+		name         string
+		method       string
+		wantCode     int
+		wantBody     string
+		wantLocation string
+		wantCookie   string
+	}{
+		{name: "cialo bez pol naglowkow", method: http.MethodPost, wantCode: http.StatusCreated, wantBody: `{"id":1}` + "\n", wantLocation: "/items/1", wantCookie: "session=abc"},
+		{name: "same naglowki daja 204", method: http.MethodPut, wantCode: http.StatusNoContent, wantBody: "", wantLocation: "/items/2"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(tt.method, "/items", nil))
+
+			assert.Equal(t, tt.wantCode, rec.Code)
+			assert.Equal(t, tt.wantBody, rec.Body.String())
+			assert.Equal(t, tt.wantLocation, rec.Header().Get("Location"))
+			assert.Equal(t, tt.wantCookie, rec.Header().Get("Set-Cookie"))
+		})
+	}
+}
+
+func TestOutParamsInBody(t *testing.T) {
+	type out struct {
+		ID       int    `json:"id" header:"X-ID"`
+		Location string `header:"Location"`
+		JSONOnly string `header:"X-Json" json:"-"`
+		Hidden   string `header:"X-Hidden" json:"-" xml:"-"`
+		Session  string `cookie:"session" json:"-" xml:"-"`
+		Theme    string `cookie:"theme" xml:"-"`
+		Body     string `json:"body"`
+		private  string `header:"X-Private"`
+	}
+
+	assert.Equal(t, []string{"ID", "Location", "JSONOnly", "Theme"}, outParamsInBody(reflect.TypeFor[out]()))
+}
+
 func TestIntoHandlerNiedopasowaneZadania(t *testing.T) {
 	app := New("test", "1.0.0", WithOpenAPIOptions(WithOpenAPI(false)))
 	app.GetStd("/items/{id}", func(w http.ResponseWriter, r *http.Request) error {

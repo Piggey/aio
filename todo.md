@@ -12,7 +12,7 @@
 ### Kontrola nad odpowiedzia w typowanych handlerach
 - [x] Status sukcesu z konwencji: `201` dla POST, `204` bez ciala dla pustego `Out`, `200` dla reszty
       (w odpowiedzi i w OpenAPI).
-- [ ] Naglowki i ciasteczka odpowiedzi – tagi `header:"Location"`, `cookie:"..."` w `Out`
+- [x] Naglowki i ciasteczka odpowiedzi – tagi `header:"Location"`, `cookie:"..."` w `Out`
       (symetrycznie do bindowania wejscia), opisane tez w OpenAPI.
 
 ### Reguly walidacji w schemacie OpenAPI
