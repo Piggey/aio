@@ -31,7 +31,7 @@ var ErrAccountNotFound = errors.New("account not found")
 
 type (
 	AccountRequest struct {
-		ID int `path:"id" validate:"gt=0"`
+		ID int `path:"id" validate:"gt=0" json:"-" xml:"-"`
 	}
 
 	AccountResponse struct {

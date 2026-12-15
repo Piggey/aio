@@ -14,7 +14,7 @@ import (
 
 type (
 	HelloRequest struct {
-		Name string `query:"name" validate:"required"`
+		Name string `query:"name" validate:"required" json:"-" xml:"-"`
 	}
 
 	HelloResponse struct {

@@ -18,7 +18,7 @@ type (
 	}
 
 	UserIDRequest struct {
-		ID int `path:"id" validate:"gt=0"`
+		ID int `path:"id" validate:"gt=0" json:"-" xml:"-"`
 	}
 
 	CreateUserRequest struct {

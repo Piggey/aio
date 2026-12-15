@@ -390,6 +390,11 @@ func parseInOutTypes[In, Out any](method string, path string) (inType reflect.Ty
 		return inType, outType, fmt.Errorf("aio: %s %s: In type %s has no field with path tag for path params: %s", method, path, inType, strings.Join(missing, ", "))
 	}
 
+	inBody := inParamsInBody(inType)
+	if len(inBody) > 0 {
+		return inType, outType, fmt.Errorf("aio: %s %s: In type %s has path, query, header or cookie fields that the request body could overwrite, tag them with `json:\"-\" xml:\"-\"`: %s", method, path, inType, strings.Join(inBody, ", "))
+	}
+
 	outType = reflect.TypeFor[Out]()
 	if outType.Kind() != reflect.Struct {
 		return inType, outType, fmt.Errorf("aio: Out type has to be a struct")
@@ -407,6 +412,23 @@ func outParamsInBody(outType reflect.Type) []string {
 		}
 
 		if field.Tag.Get(binder.TagHeader) == "" && field.Tag.Get(binder.TagCookie) == "" {
+			continue
+		}
+
+		if field.Tag.Get("json") != "-" || field.Tag.Get("xml") != "-" {
+			fields = append(fields, field.Name)
+		}
+	}
+
+	return fields
+}
+
+// inParamsInBody returns the exported fields of inType bound from the path, query, headers or cookies
+// that json or xml would also unmarshal from the request body.
+func inParamsInBody(inType reflect.Type) []string {
+	fields := []string{}
+	for field := range inType.Fields() {
+		if !field.IsExported() || !hasParamTag(field) {
 			continue
 		}
 

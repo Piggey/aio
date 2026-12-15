@@ -37,7 +37,7 @@ type (
 	}
 
 	ListTasksRequest struct {
-		Status Status `query:"status" validate:"omitempty,oneof=todo in_progress done"`
+		Status Status `query:"status" validate:"omitempty,oneof=todo in_progress done" json:"-" xml:"-"`
 	}
 
 	ListTasksResponse struct {

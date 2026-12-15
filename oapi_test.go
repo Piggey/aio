@@ -64,12 +64,12 @@ type node struct {
 }
 
 type params struct {
-	ID      int      `path:"id"`
-	Token   string   `header:"X-Token" validate:"required"`
-	Limit   int      `query:"limit"`
-	Tags    []string `query:"tag"`
-	Session string   `cookie:"session"`
-	private string   `query:"private"`
+	ID      int      `path:"id" json:"-" xml:"-"`
+	Token   string   `header:"X-Token" validate:"required" json:"-" xml:"-"`
+	Limit   int      `query:"limit" json:"-" xml:"-"`
+	Tags    []string `query:"tag" json:"-" xml:"-"`
+	Session string   `cookie:"session" json:"-" xml:"-"`
+	private string   `query:"private" json:"-" xml:"-"`
 }
 
 type body struct {
@@ -96,7 +96,7 @@ type created struct {
 }
 
 type mixed struct {
-	ID   int    `path:"id"`
+	ID   int    `path:"id" json:"-" xml:"-"`
 	Name string `json:"name"`
 }
 
@@ -339,7 +339,7 @@ type colorEnum string
 type priorityEnum int
 
 type withEnums struct {
-	Color    colorEnum     `query:"color"`
+	Color    colorEnum     `query:"color" json:"-" xml:"-"`
 	Priority *priorityEnum `json:"priority"`
 	Colors   []colorEnum   `json:"colors"`
 }

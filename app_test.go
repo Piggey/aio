@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Piggey/aio/internal/openapi"
@@ -131,7 +132,7 @@ func customErrorMapper(ctx context.Context, err HTTPError, debug bool) customErr
 func TestWithErrorMapper(t *testing.T) {
 	app := New("test", "1.0.0", WithDebug(true), WithErrorMapper(customErrorMapper))
 	app.Get("/items/{id}", func(ctx context.Context, in struct {
-		ID int `path:"id"`
+		ID int `path:"id" json:"-" xml:"-"`
 	}) (Empty, error) {
 		return Empty{}, Error(http.StatusConflict, "conflict", errors.New("domain error"))
 	}, WithErrorStatusCodes(http.StatusConflict))
@@ -393,6 +394,77 @@ func TestOutParamsInBody(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"ID", "Location", "JSONOnly", "Theme"}, outParamsInBody(reflect.TypeFor[out]()))
+}
+
+func TestInParamsInBody(t *testing.T) {
+	type in struct {
+		ID      int    `path:"id"`
+		Limit   int    `query:"limit" json:"-"`
+		Token   string `header:"X-Token" xml:"-"`
+		Session string `cookie:"session" json:"-" xml:"-"`
+		Hidden  string `header:"X-Hidden" json:"-" xml:"-"`
+		Name    string `json:"name"`
+		private string `query:"private"`
+	}
+
+	assert.Equal(t, []string{"ID", "Limit", "Token", "Session"}, inParamsInBody(reflect.TypeFor[in]()))
+}
+
+func TestRegisterPanikujeGdyParametrMozeBycNadpisanyCialem(t *testing.T) {
+	app := New("test", "1.0.0")
+
+	assert.Panics(t, func() {
+		app.Post("/items/{id}", func(ctx context.Context, in struct {
+			ID   int    `path:"id"`
+			Name string `json:"name"`
+		}) (Empty, error) {
+			return Empty{}, nil
+		})
+	})
+
+	assert.NotPanics(t, func() {
+		app.Post("/items/{id}", func(ctx context.Context, in struct {
+			ID   int    `path:"id" json:"-" xml:"-"`
+			Name string `json:"name"`
+		}) (Empty, error) {
+			return Empty{}, nil
+		})
+	})
+}
+
+func TestBodyNieNadpisujeParametrowSciezki(t *testing.T) {
+	type in struct {
+		ID   int    `path:"id" json:"-" xml:"-"`
+		Name string `json:"name" xml:"name"`
+	}
+
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{name: "json", contentType: "application/json", body: `{"ID":999,"id":999,"name":"x"}`},
+		{name: "xml", contentType: "application/xml", body: `<in><ID>999</ID><name>x</name></in>`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := New("test", "1.0.0", WithOpenAPIOptions(WithOpenAPI(false)))
+			var got in
+			app.Post("/items/{id}", func(ctx context.Context, in in) (Empty, error) {
+				got = in
+				return Empty{}, nil
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/items/42", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", tt.contentType)
+			rec := httptest.NewRecorder()
+			app.intoHandler().ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusNoContent, rec.Code)
+			assert.Equal(t, in{ID: 42, Name: "x"}, got)
+		})
+	}
 }
 
 func TestIntoHandlerNiedopasowaneZadania(t *testing.T) {
