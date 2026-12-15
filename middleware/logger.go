@@ -27,12 +27,14 @@ func Logger(logger *slog.Logger) aio.Middleware {
 				slog.String("method", r.Method),
 				slog.String("path", r.URL.Path),
 				slog.String("userAgent", r.UserAgent()),
-				slog.String("body", buf.String()),
 				slog.Any("queryParams", r.URL.Query()),
 			}
 
 			start := time.Now()
-			defer func() { attrs = append(attrs, slog.Duration("duration", time.Since(start))) }()
+			defer func() {
+				attrs = append(attrs, slog.Duration("duration", time.Since(start)))
+				attrs = append(attrs, slog.String("body", buf.String()))
+			}()
 
 			err := next(w, r)
 			if err != nil {
