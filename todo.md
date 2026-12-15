@@ -34,7 +34,7 @@
 
 ### Middleware'y
 - [ ] CORS – preflight juz jest, ale nie ustawia naglowkow `Access-Control-*`.
-- [ ] `BodyLimit` – `http.MaxBytesReader`, odpowiedz 413.
+- [x] `BodyLimit` – `http.MaxBytesReader`, odpowiedz 413.
 - [ ] `RequestID`.
 - [ ] `Timeout` – kontekst z deadline'em.
 - [ ] Tracing i metryki (OpenTelemetry).
