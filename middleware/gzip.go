@@ -29,7 +29,6 @@ func Gzip(level int) aio.Middleware {
 				}
 				defer gzr.Close()
 
-				r = r.Clone(r.Context())
 				r.Body = gzr
 				r.ContentLength = -1
 				r.Header.Del("Content-Encoding")
