@@ -299,7 +299,8 @@ func (o *oapi) fieldParams(field reflect.StructField) []openapi.Param {
 }
 
 func (o *oapi) newParam(field reflect.StructField, name string, location openapi.ParameterLocation) openapi.Param {
-	schema := o.schemaFor(field.Type, "")
+	baseSchema := o.schemaFor(field.Type, "")
+	schema := withValidateRules(baseSchema, field.Tag.Get("validate"))
 
 	return openapi.Param{
 		Name:     name,
@@ -377,7 +378,8 @@ func (o *oapi) objectSchema(t reflect.Type, bodyTag string) openapi.Schema {
 			continue
 		}
 
-		schema.Properties[propName] = o.schemaFor(field.Type, bodyTag)
+		propSchema := o.schemaFor(field.Type, bodyTag)
+		schema.Properties[propName] = withValidateRules(propSchema, field.Tag.Get("validate"))
 		if isRequired(field) {
 			schema.Required = append(schema.Required, propName)
 		}

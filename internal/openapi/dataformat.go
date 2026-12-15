@@ -14,4 +14,9 @@ const (
 	DataFormatPassword DataFormat = "password"
 	DataFormatUUID     DataFormat = "uuid"
 	DataFormatDecimal  DataFormat = "decimal" // fixed point decimal number
+	DataFormatEmail    DataFormat = "email"
+	DataFormatURI      DataFormat = "uri"
+	DataFormatHostname DataFormat = "hostname"
+	DataFormatIPv4     DataFormat = "ipv4"
+	DataFormatIPv6     DataFormat = "ipv6"
 )

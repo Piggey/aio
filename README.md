@@ -10,6 +10,8 @@ the OpenAPI document with an interactive UI straight from your Go types.
 - **Typed handlers** – `func(ctx context.Context, in In) (Out, error)`; request and response are plain structs.
 - **Request binding** – fields from `path`, `query`, `header` and `cookie` tags, body as JSON or XML (by `Content-Type`).
 - **Validation** – `validate` tags via [go-playground/validator](https://github.com/go-playground/validator) (`aio.WithValidator`).
+  The rules are also described in OpenAPI: `required`, `min`/`max`/`len`, `gt`/`gte`/`lt`/`lte` (value, length or items),
+  `oneof` (`enum`), `dive` (array items), formats `email`, `uuid`, `url`/`uri`, `hostname`, `ipv4`, `ipv6` and `datetime`.
 - **Content negotiation** – responses encoded as JSON or XML based on the `Accept` header.
 - **Success status code by convention** – `201 Created` for `POST`, `204 No Content` (without a body) when `Out` is an empty struct
   such as `aio.Empty`, `200 OK` otherwise; the same status is described in OpenAPI.

@@ -16,12 +16,15 @@
       (symetrycznie do bindowania wejscia), opisane tez w OpenAPI.
 
 ### Reguly walidacji w schemacie OpenAPI
-- [ ] Mapowanie tagow `validate` na JSON Schema:
+- [x] Mapowanie tagow `validate` na JSON Schema:
   - `required` → lista `required`
   - `gte`/`lte`/`gt`/`lt` → `minimum`/`maximum` (`exclusiveMinimum`/`exclusiveMaximum`)
   - `min`/`max`/`len` → `minLength`/`maxLength` (stringi), `minItems`/`maxItems` (slice'y)
   - `oneof=a b` → `enum`
-  - `email`, `uuid`, `url` → `format`
+  - `dive` → reguly elementow tablicy
+  - `email`, `uuid`, `url`, `uri`, `hostname`, `ipv4`, `ipv6`, `datetime` → `format`
+- [ ] Mapy: `min`/`max`/`len` → `minProperties`/`maxProperties`, `dive,keys,...,endkeys`.
+- [ ] Reguly alternatywne (`|`) i pozostale tagi (`alpha`, `numeric`, `startswith`... → `pattern`).
 
 ## Warto dodac
 
