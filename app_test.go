@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Piggey/aio/internal/openapi"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -209,6 +210,142 @@ func TestIntoMuxSchematBledu(t *testing.T) {
 			_ = app.intoMux()
 
 			assert.Contains(t, app.oapi.openAPI.Components.Schemas, tt.wantName)
+		})
+	}
+}
+
+func TestWithSuccessStatusCode(t *testing.T) {
+	type item struct {
+		ID int `json:"id"`
+	}
+
+	app := New("test", "1.0.0")
+	app.Post("/items", func(context.Context, Empty) (item, error) {
+		return item{ID: 1}, nil
+	}, WithSuccessStatusCode(http.StatusCreated))
+	app.Delete("/items", func(context.Context, Empty) (Empty, error) {
+		return Empty{}, nil
+	}, WithSuccessStatusCode(http.StatusNoContent))
+	app.Group("/group").Put("/items", func(context.Context, Empty) (item, error) {
+		return item{ID: 2}, nil
+	}, WithSuccessStatusCode(http.StatusAccepted))
+	app.GetStd("/std", func(w http.ResponseWriter, r *http.Request) error {
+		w.WriteHeader(http.StatusAccepted)
+		return nil
+	}, WithSuccessStatusCode(http.StatusAccepted))
+	app.Get("/default", func(context.Context, Empty) (item, error) {
+		return item{ID: 3}, nil
+	})
+	handler := app.intoHandler()
+
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		operation   func(pathItem openapi.PathItem) *openapi.Operation
+		wantCode    int
+		wantBody    string
+		wantContent bool
+	}{
+		{
+			name:        "typowany endpoint odpowiada ustawionym statusem z cialem",
+			method:      http.MethodPost,
+			path:        "/items",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Post },
+			wantCode:    http.StatusCreated,
+			wantBody:    `{"id":1}` + "\n",
+			wantContent: true,
+		},
+		{
+			name:      "204 odpowiada bez ciala",
+			method:    http.MethodDelete,
+			path:      "/items",
+			operation: func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Delete },
+			wantCode:  http.StatusNoContent,
+			wantBody:  "",
+		},
+		{
+			name:        "endpoint w grupie odpowiada ustawionym statusem",
+			method:      http.MethodPut,
+			path:        "/group/items",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Put },
+			wantCode:    http.StatusAccepted,
+			wantBody:    `{"id":2}` + "\n",
+			wantContent: true,
+		},
+		{
+			name:      "endpoint Std jest opisany w openapi ustawionym statusem",
+			method:    http.MethodGet,
+			path:      "/std",
+			operation: func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Get },
+			wantCode:  http.StatusAccepted,
+			wantBody:  "",
+		},
+		{
+			name:        "bez opcji status to 200",
+			method:      http.MethodGet,
+			path:        "/default",
+			operation:   func(pathItem openapi.PathItem) *openapi.Operation { return pathItem.Get },
+			wantCode:    http.StatusOK,
+			wantBody:    `{"id":3}` + "\n",
+			wantContent: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, tt.wantCode, rec.Code)
+			assert.Equal(t, tt.wantBody, rec.Body.String())
+
+			responses := tt.operation(app.oapi.openAPI.Paths[tt.path]).Responses
+			assert.Len(t, responses, 1)
+			assert.Contains(t, responses, tt.wantCode)
+			assert.Equal(t, tt.wantContent, responses[tt.wantCode].Content != nil)
+		})
+	}
+}
+
+func TestWithSuccessStatusCodeWalidacja(t *testing.T) {
+	type item struct {
+		ID int `json:"id"`
+	}
+
+	tests := []struct {
+		name      string
+		register  func(app *App)
+		wantPanic string
+	}{
+		{
+			name: "status spoza 2xx powoduje panic",
+			register: func(app *App) {
+				app.GetStd("/items", func(http.ResponseWriter, *http.Request) error { return nil }, WithSuccessStatusCode(http.StatusNotFound))
+			},
+			wantPanic: "aio: success status code 404 has to be 2xx",
+		},
+		{
+			name: "204 z niepustym Out powoduje panic",
+			register: func(app *App) {
+				app.Delete("/items", func(context.Context, Empty) (item, error) { return item{}, nil }, WithSuccessStatusCode(http.StatusNoContent))
+			},
+			wantPanic: "aio: DELETE /items: Out type aio.item has to be an empty struct for status code 204",
+		},
+		{
+			name: "205 z niepustym Out w grupie powoduje panic",
+			register: func(app *App) {
+				app.Group("/g").Post("/items", func(context.Context, Empty) (item, error) { return item{}, nil }, WithSuccessStatusCode(http.StatusResetContent))
+			},
+			wantPanic: "aio: POST /g/items: Out type aio.item has to be an empty struct for status code 205",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := New("test", "1.0.0")
+			assert.PanicsWithValue(t, tt.wantPanic, func() { tt.register(app) })
 		})
 	}
 }

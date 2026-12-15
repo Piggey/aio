@@ -157,7 +157,7 @@ func (o *oapi) newOperation(ep Endpoint) openapi.Operation {
 		Tags:        ep.tags,
 		Parameters:  parameters,
 		RequestBody: requestBody,
-		Responses:   o.parseOutType(ep.outType, ep.errorStatusCodes),
+		Responses:   o.parseOutType(ep.outType, ep.successStatusCode, ep.errorStatusCodes),
 		Deprecated:  ep.deprecated,
 		Security:    ep.security,
 	}
@@ -215,9 +215,9 @@ func newOperationID(method, path string) string {
 	return fmt.Sprintf("%s%s", method, strings.ReplaceAll(path, "/", "-"))
 }
 
-func (o *oapi) parseOutType(outType reflect.Type, errorStatusCodes []int) map[int]openapi.Response {
+func (o *oapi) parseOutType(outType reflect.Type, successStatusCode int, errorStatusCodes []int) map[int]openapi.Response {
 	responses := map[int]openapi.Response{
-		http.StatusOK: o.newResponse(http.StatusOK, outType),
+		successStatusCode: o.newResponse(successStatusCode, outType),
 	}
 
 	for _, statusCode := range errorStatusCodes {

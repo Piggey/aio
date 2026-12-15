@@ -75,7 +75,7 @@ func main() {
 		return TestResponse{
 			Success: true,
 		}, nil
-	}, aio.WithSecurity("apiKey"))
+	}, aio.WithSecurity("apiKey"), aio.WithSuccessStatusCode(http.StatusCreated))
 
 	kutas := app.Group("/kutas")
 

@@ -130,15 +130,10 @@ func (app *App) Query[In, Out any](path string, handlerFunc func(context.Context
 
 func (app *App) Register[In, Out any](method string, path string, handlerFunc func(context.Context, In) (Out, error), endpointOpts ...endpointOpt) {
 	fullpath := app.getFullpath(path)
-
-	inType, outType, err := parseInOutTypes[In, Out](method, fullpath)
-	if err != nil {
-		panic(err)
-	}
-
 	opts := slices.Concat(app.endpointOpts, endpointOpts)
 
-	app.addEndpoint(method, fullpath, app.wrapHandlerFunc(handlerFunc), inType, outType, app.middlewares, opts...)
+	ep := app.newTypedEndpoint(method, fullpath, handlerFunc, app.middlewares, opts...)
+	app.addEndpoint(ep)
 }
 
 func (app *App) GetStd(path string, handlerFunc HandlerFunc, endpointOpts ...endpointOpt) {
@@ -183,7 +178,9 @@ func (app *App) RegisterStd(method string, path string, handlerFunc HandlerFunc,
 	fullpath := app.getFullpath(path)
 	opts := slices.Concat(app.endpointOpts, endpointOpts)
 
-	app.addEndpoint(method, fullpath, handlerFunc, emptyType, emptyType, app.middlewares, opts...)
+	ep := newEndpoint(method, fullpath, emptyType, emptyType, app.middlewares, opts...)
+	ep.handler = handlerFunc
+	app.addEndpoint(ep)
 }
 
 func (app *App) getFullpath(path string) string {
@@ -204,25 +201,45 @@ func (app *App) RunTLS(addr string, certFile string, keyFile string) error {
 	return http.ListenAndServeTLS(addr, certFile, keyFile, handler)
 }
 
-func (app *App) addEndpoint(method string, path string, handlerFunc HandlerFunc, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) {
+func newEndpoint(method string, path string, inType reflect.Type, outType reflect.Type, middlewares []Middleware, endpointOpts ...endpointOpt) Endpoint {
 	ep := Endpoint{
-		method:      method,
-		path:        path,
-		handler:     handlerFunc,
-		middlewares: middlewares,
-		inType:      inType,
-		outType:     outType,
+		method:            method,
+		path:              path,
+		middlewares:       middlewares,
+		successStatusCode: http.StatusOK,
+		inType:            inType,
+		outType:           outType,
 	}
 
 	for _, opt := range endpointOpts {
 		opt(&ep)
 	}
 
-	app.endpoints = append(app.endpoints, ep)
-	slog.Debug("registered endpoint", slog.String("method", method), slog.String("path", path))
+	return ep
 }
 
-func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, In) (Out, error)) HandlerFunc {
+func (app *App) newTypedEndpoint[In, Out any](method string, path string, handlerFunc func(context.Context, In) (Out, error), middlewares []Middleware, endpointOpts ...endpointOpt) Endpoint {
+	inType, outType, err := parseInOutTypes[In, Out](method, path)
+	if err != nil {
+		panic(err)
+	}
+
+	ep := newEndpoint(method, path, inType, outType, middlewares, endpointOpts...)
+
+	if !bodyAllowedForStatus(ep.successStatusCode) && !isEmptyStruct(outType) {
+		panic(fmt.Sprintf("aio: %s %s: Out type %s has to be an empty struct for status code %d", method, path, outType, ep.successStatusCode))
+	}
+
+	ep.handler = app.wrapHandlerFunc(handlerFunc, ep.successStatusCode)
+	return ep
+}
+
+func (app *App) addEndpoint(ep Endpoint) {
+	app.endpoints = append(app.endpoints, ep)
+	slog.Debug("registered endpoint", slog.String("method", ep.method), slog.String("path", ep.path))
+}
+
+func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, In) (Out, error), successStatusCode int) HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		var in In
 		err := app.binder.BindIn(r, &in)
@@ -235,13 +252,22 @@ func (app *App) wrapHandlerFunc[In, Out any](handlerFunc func(context.Context, I
 			return err
 		}
 
-		err = app.binder.BindOut(w, r, http.StatusOK, out)
+		if !bodyAllowedForStatus(successStatusCode) {
+			w.WriteHeader(successStatusCode)
+			return nil
+		}
+
+		err = app.binder.BindOut(w, r, successStatusCode, out)
 		if err != nil {
 			return Error(http.StatusInternalServerError, "Response write failed", err)
 		}
 
 		return nil
 	}
+}
+
+func bodyAllowedForStatus(statusCode int) bool {
+	return statusCode != http.StatusNoContent && statusCode != http.StatusResetContent
 }
 
 func (app *App) intoMux() *http.ServeMux {

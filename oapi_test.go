@@ -512,7 +512,7 @@ func TestNewResponse(t *testing.T) {
 }
 
 func TestParseOutType(t *testing.T) {
-	got := newTestOAPI().parseOutType(reflect.TypeFor[item](), []int{http.StatusBadRequest, http.StatusNotFound})
+	got := newTestOAPI().parseOutType(reflect.TypeFor[item](), http.StatusCreated, []int{http.StatusBadRequest, http.StatusNotFound})
 
 	problemDetails := map[string]openapi.MediaType{
 		"application/json": {Schema: openapi.SchemaSimpleOrRef{Ref: "#/components/schemas/aio.ProblemDetails"}},
@@ -520,7 +520,8 @@ func TestParseOutType(t *testing.T) {
 	}
 
 	assert.Len(t, got, 3)
-	assert.Equal(t, "#/components/schemas/aio.item", got[http.StatusOK].Content["application/json"].Schema.Ref)
+	assert.Equal(t, "Created", got[http.StatusCreated].Description)
+	assert.Equal(t, "#/components/schemas/aio.item", got[http.StatusCreated].Content["application/json"].Schema.Ref)
 	assert.Equal(t, openapi.Response{Description: "Bad Request", Content: problemDetails}, got[http.StatusBadRequest])
 	assert.Equal(t, openapi.Response{Description: "Not Found", Content: problemDetails}, got[http.StatusNotFound])
 }
@@ -577,16 +578,17 @@ func TestWithOperation_DoesNotModifyInput(t *testing.T) {
 
 func TestNewOperation(t *testing.T) {
 	got := newTestOAPI().newOperation(Endpoint{
-		method:           http.MethodPost,
-		path:             "/items/{id}",
-		summary:          "summary",
-		description:      "description",
-		tags:             []string{"items"},
-		inType:           reflect.TypeFor[mixed](),
-		outType:          reflect.TypeFor[struct{}](),
-		errorStatusCodes: []int{http.StatusNotFound},
-		deprecated:       true,
-		security:         []map[string][]string{{"bearer": {}}},
+		method:            http.MethodPost,
+		path:              "/items/{id}",
+		summary:           "summary",
+		description:       "description",
+		tags:              []string{"items"},
+		inType:            reflect.TypeFor[mixed](),
+		outType:           reflect.TypeFor[struct{}](),
+		successStatusCode: http.StatusOK,
+		errorStatusCodes:  []int{http.StatusNotFound},
+		deprecated:        true,
+		security:          []map[string][]string{{"bearer": {}}},
 	})
 
 	assert.Equal(t, "POST-items-{id}", got.OperationID)
